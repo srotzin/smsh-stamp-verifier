@@ -4,6 +4,12 @@ All notable changes to `@hivecivilization/smsh-stamp-verifier` are documented he
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Security
+
+- `verify()` now rejects small-order Ed25519 public keys (points `A` where `8·A` is the identity) with `key_unknown` before signature verification. Previously a caller-supplied `VerifyOpts.pubkeyB64u` of this kind, such as the all-zero key, accepted a forged all-zero signature and returned `valid: true`. The default embedded trust anchor was never affected. (#1)
+
 ## 0.1.0 — 2026-05-02
 
 ### Added

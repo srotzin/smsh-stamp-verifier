@@ -103,6 +103,8 @@ const result = await verify(receipt, {
 });
 ```
 
+Small-order Ed25519 public keys (points `A` where `8·A` is the identity, such as the all-zero key) are rejected with `key_unknown` before signature verification. Such keys carry no secret, so a signature can be forged for them without a private key.
+
 ### Pin multiple keys (multi-tenant)
 
 For multi-signer environments, verify against each key and accept if any succeeds:
@@ -184,7 +186,7 @@ type VerifyErrorReason =
   | "expired"           // Older than maxAgeSeconds
   | "future_dated"      // More than 5 minutes in the future
   | "signature_invalid" // Ed25519 verification failed
-  | "key_unknown";      // Could not decode the public key
+  | "key_unknown";      // Could not decode the public key, or it is a small-order key
 ```
 
 ### `parseReceipt(input: string | object): SmshReceipt`

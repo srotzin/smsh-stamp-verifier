@@ -7,7 +7,8 @@
  *   3. Timestamp validation (clock skew + optional max age)
  *   4. JCS canonicalization of the receipt minus the `sig` field
  *   5. SHA-256 fingerprint computation
- *   6. Ed25519 signature verification via @noble/ed25519
+ *   6. Public-key hardening: small-order keys are rejected
+ *   7. Ed25519 signature verification via @noble/ed25519
  *
  * It NEVER throws — all failures are returned as VerifyResultErr values.
  *
@@ -98,6 +99,31 @@ function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes)
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
+}
+
+/**
+ * Returns true when `pubKeyBytes` decodes to a small-order Ed25519 point,
+ * i.e. a point A for which [8]A is the identity.
+ *
+ * Such keys carry no secret: with A in the 8-torsion subgroup, a signature
+ * with S = 0 and a small-order R satisfies the cofactored verification
+ * equation [8][S]B = [8]R + [8][k]A for every message, so anyone can "sign"
+ * anything. @noble/ed25519's default (ZIP-215) profile does not reject them,
+ * so the verifier does it explicitly.
+ *
+ * The key is decoded with the same lenient ZIP-215 rules the signature check
+ * uses, so non-canonical encodings of small-order points are caught too.
+ * Bytes that are not a curve point at all return false here and are rejected
+ * by the signature check itself.
+ */
+function isSmallOrderPublicKey(pubKeyBytes: Uint8Array): boolean {
+  let point: ed.ExtendedPoint;
+  try {
+    point = ed.ExtendedPoint.fromHex(pubKeyBytes, true);
+  } catch {
+    return false;
+  }
+  return point.isSmallOrder();
 }
 
 /** Build a VerifyResultErr from a reason and message. */
@@ -492,6 +518,16 @@ export async function verify(
     return fail(
       "key_unknown",
       `Failed to decode public key: ${e instanceof Error ? e.message : String(e)}`
+    );
+  }
+
+  // Reject small-order public keys ([8]A = identity) before any signature
+  // math. This applies to every trust anchor, including caller-supplied ones
+  // passed via `opts.pubkeyB64u`.
+  if (isSmallOrderPublicKey(pubKeyBytes)) {
+    return fail(
+      "key_unknown",
+      "Public key is a small-order Ed25519 point and cannot be used as a trust anchor"
     );
   }
 
